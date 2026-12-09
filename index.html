@@ -66,6 +66,7 @@
       font-size: 0.9rem;
       color: var(--muted);
       margin-top: 4px;
+      flex-wrap: wrap;
     }
 
     .sync-badge {
@@ -105,6 +106,11 @@
       transform: scale(0.98);
     }
 
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
     .btn-primary {
       background: var(--primary);
       color: #fff;
@@ -135,6 +141,13 @@
       border: 1px solid var(--border);
     }
     .btn-outline:hover { background: #f8fafc; }
+
+    .btn-outline-danger {
+      background: #fff;
+      color: var(--danger);
+      border: 1px solid #fecaca;
+    }
+    .btn-outline-danger:hover { background: #fef2f2; }
 
     .btn-sm {
       padding: 6px 10px;
@@ -323,6 +336,18 @@
       font-size: 0.78rem;
     }
 
+    /* Danger Preview Box */
+    .danger-box {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+      color: #7f1d1d;
+      line-height: 1.45;
+    }
+
     /* Modals */
     .modal-backdrop {
       position: fixed;
@@ -438,8 +463,10 @@
     </div>
     <div class="header-actions">
       <button class="btn-outline" onclick="requestAdminAction('mendHistory')">Mend Past Logs</button>
+      <button class="btn-outline-danger" onclick="requestAdminAction('deleteRange', null, true)">Delete Records</button>
       <button class="btn-outline" onclick="openExportModal()">Export Excel</button>
       <button class="btn-primary" onclick="requestAdminAction('employees')">Manage Employees</button>
+      <button class="btn-outline" id="lockAdminBtn" style="display: none;" onclick="lockAdminSession()">Lock Admin</button>
     </div>
   </header>
 
@@ -511,7 +538,7 @@
   <div class="modal-backdrop" id="authModal">
     <div class="modal" style="max-width: 380px;">
       <div class="modal-header">
-        <h3>Admin Verification</h3>
+        <h3 id="authModalTitle">Admin Verification</h3>
         <button class="close-btn" onclick="closeModal('authModal')">&times;</button>
       </div>
       <form onsubmit="verifyAdminPassword(event)">
@@ -662,6 +689,48 @@
     </div>
   </div>
 
+  <!-- MODAL 6: ADMIN-ONLY DELETE RECORDS BY DATE RANGE -->
+  <div class="modal-backdrop" id="deleteRangeModal">
+    <div class="modal" style="max-width: 460px;">
+      <div class="modal-header">
+        <h3 style="color: var(--danger);">Admin Only: Delete Attendance Records</h3>
+        <button class="close-btn" onclick="closeModal('deleteRangeModal')">&times;</button>
+      </div>
+      <form onsubmit="deleteRecordsByDateRange(event)">
+        <div class="form-grid" style="margin-bottom: 14px;">
+          <div class="form-group">
+            <label for="deleteStartDate">Start Date</label>
+            <input type="date" id="deleteStartDate" required onchange="previewDeleteRangeCount()" />
+          </div>
+          <div class="form-group">
+            <label for="deleteEndDate">End Date</label>
+            <input type="date" id="deleteEndDate" required onchange="previewDeleteRangeCount()" />
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label for="deleteEmpFilter">Filter by Employee</label>
+          <select id="deleteEmpFilter" onchange="previewDeleteRangeCount()">
+            <option value="ALL">All Employees</option>
+          </select>
+        </div>
+
+        <div class="danger-box" id="deleteRangePreview">
+          Select a date range to see how many records will be permanently deleted.
+        </div>
+
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="deleteConfirmAdminPass">Confirm Admin Password to Delete</label>
+          <input type="password" id="deleteConfirmAdminPass" placeholder="Re-enter Admin Password" required />
+        </div>
+
+        <button type="submit" class="btn-danger" style="width: 100%;" id="deleteRangeSubmitBtn">
+          Permanently Delete Records
+        </button>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -677,7 +746,8 @@
     // Morning:   07:30 Time In  -> 12:00 Time Out
     // Afternoon: 13:00 Time In  -> 17:00 Time Out
     // Late Time In / Time Out is allowed (no late alerts).
-    // Multiple Time In / Time Out logs per day are allowed (e.g. emergencies & returns).
+    // Multiple Time In / Time Out logs per day are allowed (e.g. emergencies & returns),
+    // provided the employee times out from an active shift before timing in again.
     const SHIFT_WINDOWS = {
       morningStartMins: 7 * 60 + 30,   // 07:30
       morningEndMins: 12 * 60 + 0,     // 12:00
@@ -721,10 +791,12 @@
     }
 
     async function initApp() {
-      const todayISO = new Date().toISOString().split("T")[0];
+      const todayISO = getLocalDateKey(new Date());
       document.getElementById("exportStartDate").value = todayISO;
       document.getElementById("exportEndDate").value = todayISO;
       document.getElementById("historySearchDate").value = todayISO;
+      document.getElementById("deleteStartDate").value = todayISO;
+      document.getElementById("deleteEndDate").value = todayISO;
 
       await Promise.all([
         fetchAdminPassword(),
@@ -782,6 +854,7 @@
         return;
       }
       todayLogs = data || [];
+      renderEmployeeDropdowns();
       renderActiveShifts();
       renderTodayLogs();
       renderMissedPunchAlerts();
@@ -798,6 +871,9 @@
           fetchTodayLogs();
           if (document.getElementById("mendHistoryModal").classList.contains("open")) {
             searchHistoryLogs();
+          }
+          if (document.getElementById("deleteRangeModal").classList.contains("open")) {
+            previewDeleteRangeCount();
           }
         })
         .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, () => {
@@ -853,7 +929,6 @@
       }
 
       for (const emp of byEmp.values()) {
-        // Sort ascending by time_in; supports multiple emergency/return punches in the same day
         const sorted = [...emp.entries].sort((a, b) => new Date(a.time_in) - new Date(b.time_in));
 
         const morningLogs = sorted.filter(
@@ -871,7 +946,6 @@
         const lastAfternoonLog = afternoonLogs[afternoonLogs.length - 1] || null;
         const hasAfternoonTimeOut = afternoonLogs.some((l) => Boolean(l.time_out));
 
-        // 1. Morning Time In (07:30) — alert only after morning period ends without a morning time-in
         if (nowMins > morningAlertAfterMins && !hasMorningTimeIn) {
           alerts.push({
             employeeId: emp.employeeId,
@@ -883,7 +957,6 @@
           });
         }
 
-        // 2. Morning Time Out (12:00) — alert only after morning period ends if morning shift has no time-out
         if (nowMins > morningAlertAfterMins && hasMorningTimeIn && !hasMorningTimeOut && lastMorningLog) {
           alerts.push({
             employeeId: emp.employeeId,
@@ -896,7 +969,6 @@
           });
         }
 
-        // 3. Afternoon Time In (13:00) — alert only after afternoon period ends without an afternoon time-in
         if (nowMins > afternoonAlertAfterMins && !hasAfternoonTimeIn) {
           alerts.push({
             employeeId: emp.employeeId,
@@ -908,7 +980,6 @@
           });
         }
 
-        // 4. Afternoon Time Out (17:00) — alert only after afternoon period ends if afternoon shift has no time-out
         if (nowMins > afternoonAlertAfterMins && hasAfternoonTimeIn && !hasAfternoonTimeOut && lastAfternoonLog) {
           alerts.push({
             employeeId: emp.employeeId,
@@ -959,24 +1030,42 @@
     // =========================================================
     // RENDERING UI
     // =========================================================
+    function isEmployeeCurrentlyTimedIn(empId, empName = "") {
+      return todayLogs.some(
+        (log) =>
+          !log.time_out &&
+          (log.employee_id === empId || (empName && log.employee_name === empName))
+      );
+    }
+
     function renderEmployeeDropdowns() {
       const mainSelect = document.getElementById("employeeSelect");
       const exportSelect = document.getElementById("exportEmpFilter");
+      const deleteSelect = document.getElementById("deleteEmpFilter");
       const mendSelect = document.getElementById("mendEmpSelect");
       const currentMainVal = mainSelect.value;
 
       mainSelect.innerHTML = `<option value="">-- Select Employee --</option>`;
       exportSelect.innerHTML = `<option value="ALL">All Employees</option>`;
+      deleteSelect.innerHTML = `<option value="ALL">All Employees</option>`;
       mendSelect.innerHTML = "";
 
       employees.forEach((emp) => {
-        const label = emp.role ? `${emp.name} (${emp.role})` : emp.name;
-        mainSelect.innerHTML += `<option value="${emp.id}">${escapeHtml(label)}</option>`;
+        const activeNow = isEmployeeCurrentlyTimedIn(emp.id, emp.name);
+        const baseLabel = emp.role ? `${emp.name} (${emp.role})` : emp.name;
+        const mainLabel = activeNow ? `${baseLabel} — Already Timed In` : baseLabel;
+
+        mainSelect.innerHTML += `<option value="${emp.id}" ${activeNow ? "disabled" : ""}>${escapeHtml(mainLabel)}</option>`;
         exportSelect.innerHTML += `<option value="${emp.id}">${escapeHtml(emp.name)}</option>`;
+        deleteSelect.innerHTML += `<option value="${emp.id}">${escapeHtml(emp.name)}</option>`;
         mendSelect.innerHTML += `<option value="${emp.id}">${escapeHtml(emp.name)}</option>`;
       });
 
-      if (currentMainVal) mainSelect.value = currentMainVal;
+      if (currentMainVal && !isEmployeeCurrentlyTimedIn(currentMainVal)) {
+        mainSelect.value = currentMainVal;
+      } else {
+        mainSelect.value = "";
+      }
     }
 
     function renderActiveShifts() {
@@ -1066,9 +1155,36 @@
       const emp = employees.find((item) => item.id === empId);
       if (!emp) return showToast("Please select a valid employee.");
 
+      if (isEmployeeCurrentlyTimedIn(emp.id, emp.name)) {
+        renderEmployeeDropdowns();
+        return showToast(`${emp.name} is already timed in and hasn't timed out yet.`);
+      }
+
       const btn = document.getElementById("timeInSubmitBtn");
       btn.disabled = true;
-      btn.textContent = "Recording...";
+      btn.textContent = "Checking & Recording...";
+
+      // Double-check against Supabase for any open shift without time_out
+      const { data: openShifts, error: openErr } = await db
+        .from("attendance_logs")
+        .select("id")
+        .eq("employee_id", emp.id)
+        .is("time_out", null)
+        .limit(1);
+
+      if (openErr) {
+        console.error(openErr);
+        btn.disabled = false;
+        btn.textContent = "TIME IN NOW";
+        return showToast("Could not verify active shift status.");
+      }
+
+      if (openShifts && openShifts.length > 0) {
+        btn.disabled = false;
+        btn.textContent = "TIME IN NOW";
+        await fetchTodayLogs();
+        return showToast(`${emp.name} is already timed in and hasn't timed out yet.`);
+      }
 
       const nowISO = new Date().toISOString();
 
@@ -1116,11 +1232,14 @@
     // =========================================================
     // ADMIN AUTH GATEKEEPER
     // =========================================================
-    function requestAdminAction(type, payload = null) {
+    function requestAdminAction(type, payload = null, forcePrompt = false) {
       pendingAction = { type, payload };
-      if (isAdminUnlocked) {
+      if (isAdminUnlocked && !forcePrompt) {
         executePendingAdminAction();
       } else {
+        document.getElementById("authModalTitle").textContent = forcePrompt
+          ? "Admin Only: Verify Password"
+          : "Admin Verification";
         document.getElementById("adminPassInput").value = "";
         document.getElementById("authModal").classList.add("open");
         setTimeout(() => document.getElementById("adminPassInput").focus(), 100);
@@ -1132,11 +1251,23 @@
       const entered = document.getElementById("adminPassInput").value;
       if (entered === adminPassword) {
         isAdminUnlocked = true;
+        document.getElementById("lockAdminBtn").style.display = "inline-block";
         closeModal("authModal");
         executePendingAdminAction();
       } else {
         showToast("Incorrect password!");
       }
+    }
+
+    function lockAdminSession() {
+      isAdminUnlocked = false;
+      pendingAction = null;
+      document.getElementById("lockAdminBtn").style.display = "none";
+      closeModal("employeeModal");
+      closeModal("mendModal");
+      closeModal("mendHistoryModal");
+      closeModal("deleteRangeModal");
+      showToast("Admin access locked.");
     }
 
     function executePendingAdminAction() {
@@ -1155,6 +1286,164 @@
         openMendForAlert(alertInfo);
       } else if (type === "mendHistory") {
         document.getElementById("mendHistoryModal").classList.add("open");
+        searchHistoryLogs();
+      } else if (type === "deleteRange") {
+        openDeleteRangeModal();
+      }
+    }
+
+    // =========================================================
+    // ADMIN-ONLY: DELETE RECORDS BY DATE RANGE
+    // =========================================================
+    function openDeleteRangeModal() {
+      if (!isAdminUnlocked) return;
+      const todayISO = getLocalDateKey(new Date());
+      if (!document.getElementById("deleteStartDate").value) {
+        document.getElementById("deleteStartDate").value = todayISO;
+      }
+      if (!document.getElementById("deleteEndDate").value) {
+        document.getElementById("deleteEndDate").value = todayISO;
+      }
+      document.getElementById("deleteConfirmAdminPass").value = "";
+      document.getElementById("deleteRangeModal").classList.add("open");
+      previewDeleteRangeCount();
+    }
+
+    async function previewDeleteRangeCount() {
+      const startDateVal = document.getElementById("deleteStartDate").value;
+      const endDateVal = document.getElementById("deleteEndDate").value;
+      const empFilter = document.getElementById("deleteEmpFilter").value;
+      const previewEl = document.getElementById("deleteRangePreview");
+
+      if (!startDateVal || !endDateVal) {
+        previewEl.textContent = "Select both Start Date and End Date to preview matching records.";
+        return;
+      }
+
+      if (endDateVal < startDateVal) {
+        previewEl.textContent = "End Date cannot be earlier than Start Date.";
+        return;
+      }
+
+      const startISO = new Date(`${startDateVal}T00:00:00`).toISOString();
+      const endISO = new Date(`${endDateVal}T23:59:59.999`).toISOString();
+
+      previewEl.textContent = "Checking matching records...";
+
+      let query = db
+        .from("attendance_logs")
+        .select("id", { count: "exact", head: true })
+        .gte("time_in", startISO)
+        .lte("time_in", endISO);
+
+      if (empFilter !== "ALL") {
+        query = query.eq("employee_id", empFilter);
+      }
+
+      const { count, error } = await query;
+
+      if (error) {
+        console.error(error);
+        previewEl.textContent = "Error checking records in selected date range.";
+        return;
+      }
+
+      const total = count || 0;
+      const targetLabel = empFilter === "ALL"
+        ? "all employees"
+        : (employees.find((e) => e.id === empFilter)?.name || "selected employee");
+
+      previewEl.innerHTML = total === 0
+        ? `No attendance records found for <strong>${escapeHtml(targetLabel)}</strong> from <strong>${startDateVal}</strong> to <strong>${endDateVal}</strong>.`
+        : `Warning: <strong>${total} record${total === 1 ? "" : "s"}</strong> for <strong>${escapeHtml(targetLabel)}</strong> between <strong>${startDateVal}</strong> and <strong>${endDateVal}</strong> will be permanently deleted.`;
+    }
+
+    async function deleteRecordsByDateRange(e) {
+      e.preventDefault();
+      if (!isAdminUnlocked) {
+        closeModal("deleteRangeModal");
+        return showToast("Admin verification required.");
+      }
+
+      const confirmPass = document.getElementById("deleteConfirmAdminPass").value;
+      if (confirmPass !== adminPassword) {
+        return showToast("Incorrect admin password!");
+      }
+
+      const startDateVal = document.getElementById("deleteStartDate").value;
+      const endDateVal = document.getElementById("deleteEndDate").value;
+      const empFilter = document.getElementById("deleteEmpFilter").value;
+
+      if (!startDateVal || !endDateVal) {
+        return showToast("Please select a valid date range.");
+      }
+
+      if (endDateVal < startDateVal) {
+        return showToast("End Date cannot be earlier than Start Date.");
+      }
+
+      const startISO = new Date(`${startDateVal}T00:00:00`).toISOString();
+      const endISO = new Date(`${endDateVal}T23:59:59.999`).toISOString();
+
+      let countQuery = db
+        .from("attendance_logs")
+        .select("id", { count: "exact", head: true })
+        .gte("time_in", startISO)
+        .lte("time_in", endISO);
+
+      if (empFilter !== "ALL") {
+        countQuery = countQuery.eq("employee_id", empFilter);
+      }
+
+      const { count, error: countError } = await countQuery;
+
+      if (countError) {
+        console.error(countError);
+        return showToast("Failed to verify records for deletion.");
+      }
+
+      if (!count || count === 0) {
+        return showToast("No records found in that date range.");
+      }
+
+      const targetName = empFilter === "ALL"
+        ? "ALL employees"
+        : (employees.find((emp) => emp.id === empFilter)?.name || "selected employee");
+
+      const confirmed = confirm(
+        `ADMIN ACTION: Permanently delete ${count} attendance record(s) for ${targetName} from ${startDateVal} to ${endDateVal}? This cannot be undone.`
+      );
+      if (!confirmed) return;
+
+      const btn = document.getElementById("deleteRangeSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Deleting...";
+
+      let deleteQuery = db
+        .from("attendance_logs")
+        .delete()
+        .gte("time_in", startISO)
+        .lte("time_in", endISO);
+
+      if (empFilter !== "ALL") {
+        deleteQuery = deleteQuery.eq("employee_id", empFilter);
+      }
+
+      const { error: deleteError } = await deleteQuery;
+
+      btn.disabled = false;
+      btn.textContent = "Permanently Delete Records";
+
+      if (deleteError) {
+        console.error(deleteError);
+        return showToast("Failed to delete records.");
+      }
+
+      document.getElementById("deleteConfirmAdminPass").value = "";
+      closeModal("deleteRangeModal");
+      showToast(`Deleted ${count} attendance record${count === 1 ? "" : "s"}.`);
+      fetchTodayLogs();
+      if (document.getElementById("mendHistoryModal").classList.contains("open")) {
         searchHistoryLogs();
       }
     }
@@ -1306,6 +1595,7 @@
     }
 
     async function deleteAttendanceLog() {
+      if (!isAdminUnlocked) return showToast("Admin access required.");
       const id = document.getElementById("mendLogId").value;
       if (!id) return;
       if (!confirm("Permanently delete this attendance entry?")) return;
@@ -1409,6 +1699,7 @@
 
     async function saveEmployee(e) {
       e.preventDefault();
+      if (!isAdminUnlocked) return showToast("Admin access required.");
       const id = document.getElementById("editEmpId").value;
       const name = document.getElementById("empNameInput").value.trim();
       const role = document.getElementById("empRoleInput").value.trim();
@@ -1455,6 +1746,7 @@
     }
 
     async function deleteEmployee(id, name) {
+      if (!isAdminUnlocked) return showToast("Admin access required.");
       if (!confirm(`Remove ${name} from the system?`)) return;
       const { error } = await db.from("employees").delete().eq("id", id);
       if (error) return showToast("Error removing employee.");
@@ -1464,6 +1756,7 @@
 
     async function changeAdminPassword(e) {
       e.preventDefault();
+      if (!isAdminUnlocked) return showToast("Admin access required.");
       const newPass = document.getElementById("newAdminPass").value.trim();
       if (newPass.length < 4) return showToast("Password must be at least 4 characters.");
 
@@ -1542,7 +1835,6 @@
         return showToast("No attendance logs found in that date range.");
       }
 
-      // Group by Date + Employee Name
       const groupedMap = new Map();
 
       const detailedRows = data.map((row) => {
@@ -1587,7 +1879,6 @@
         };
       });
 
-      // Sort grouped rows by Date ascending, then Employee Name A-Z
       const sortedGroups = Array.from(groupedMap.values()).sort((a, b) => {
         if (a.sortDate !== b.sortDate) return a.sortDate.localeCompare(b.sortDate);
         return a.employeeName.localeCompare(b.employeeName);
