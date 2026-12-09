@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop Attendance System</title>
+  <!-- Supabase JS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- SheetJS for Excel Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --success-hover: #15803d;
+      --warning: #d97706;
+      --warning-hover: #b45309;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --border: #e2e8f0;
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      padding: 16px 20px;
+      border-radius: var(--radius);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      margin-bottom: 20px;
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .clock-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .sync-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .sync-badge.offline {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      transition: background 0.15s ease, transform 0.05s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+    .btn-success:hover { background: var(--success-hover); }
+
+    .btn-warning {
+      background: var(--warning);
+      color: #fff;
+    }
+    .btn-warning:hover { background: var(--warning-hover); }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+    .btn-danger:hover { background: var(--danger-hover); }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { background: #f8fafc; }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      margin-bottom: 20px;
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Missed Punch Alert Banner */
+    .alert-banner {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-left: 4px solid var(--danger);
+      color: #7f1d1d;
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      display: none;
+    }
+
+    .alert-banner.show {
+      display: block;
+    }
+
+    .alert-banner-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .alert-list {
+      margin-left: 18px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    .alert-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 0;
+      flex-wrap: wrap;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    input, select {
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      color: var(--text);
+      background: #fff;
+      width: 100%;
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid var(--primary);
+      border-color: transparent;
+    }
+
+    .time-in-btn {
+      width: 100%;
+      padding: 14px;
+      font-size: 1.05rem;
+      letter-spacing: 0.3px;
+    }
+
+    /* Active Shifts */
+    .active-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+    }
+
+    .active-card {
+      border: 1px solid #bbf7d0;
+      background: #f0fdf4;
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .active-card h4 {
+      font-size: 1rem;
+      color: #14532d;
+      margin-bottom: 4px;
+    }
+
+    .active-meta {
+      font-size: 0.85rem;
+      color: #166534;
+      line-height: 1.45;
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .badge-active {
+      background: #fef9c3;
+      color: #854d0e;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.78rem;
+    }
+
+    .badge-done {
+      background: #e0f2fe;
+      color: #075985;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.78rem;
+    }
+
+    .badge-alert {
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.78rem;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: #fff;
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-header h3 {
+      font-size: 1.1rem;
+    }
+
+    .close-btn {
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.3rem;
+      padding: 2px 8px;
+    }
+
+    .emp-list {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .emp-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      gap: 8px;
+    }
+
+    .emp-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 18px 0;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 20px 0;
+      font-size: 0.9rem;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 100;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="brand">
+      <h1>NTR Sales</h1>
+      <div class="clock-bar">
+        <span id="liveClock">Loading time...</span>
+        <span id="syncStatus" class="sync-badge">● Live Sync</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-outline" onclick="requestAdminAction('mendHistory')">Mend Past Logs</button>
+      <button class="btn-outline" onclick="openExportModal()">Export Excel</button>
+      <button class="btn-primary" onclick="requestAdminAction('employees')">Manage Employees</button>
+    </div>
+  </header>
+
+  <!-- MISSED PUNCH ALERTS -->
+  <section id="missedAlertBanner" class="alert-banner" aria-live="polite">
+    <div class="alert-banner-header">
+      <span id="missedAlertTitle">Missed Time In / Time Out Alerts (Windows: 07:30–12:00 &amp; 13:00–17:00)</span>
+      <span id="missedAlertCount" class="badge-alert">0 alerts</span>
+    </div>
+    <ul id="missedAlertList" class="alert-list"></ul>
+  </section>
+
+  <!-- MAIN SCREEN: TIME IN FORM -->
+  <section class="card">
+    <div class="card-title">
+      <span>Quick Time In</span>
+    </div>
+    <form id="timeInForm" onsubmit="handleTimeIn(event)">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="employeeSelect">Employee Name</label>
+          <select id="employeeSelect" required>
+            <option value="">-- Select Employee --</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn-success time-in-btn" id="timeInSubmitBtn">
+        TIME IN NOW
+      </button>
+    </form>
+  </section>
+
+  <!-- CURRENTLY TIMED IN -->
+  <section class="card">
+    <div class="card-title">
+      <span>Currently Timed In</span>
+      <span id="activeCount" style="font-size: 0.85rem; color: var(--muted);">0 active</span>
+    </div>
+    <div id="activeShiftsContainer" class="active-grid">
+      <div class="empty-state">No active shifts right now.</div>
+    </div>
+  </section>
+
+  <!-- TODAY'S LOGS -->
+  <section class="card">
+    <div class="card-title">
+      <span>Today's Attendance Records</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Employee</th>
+            <th>Date</th>
+            <th>Time In</th>
+            <th>Time Out</th>
+            <th>Duration</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="todayLogsBody">
+          <tr><td colspan="6" class="empty-state">Loading records...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- MODAL 1: ADMIN PASSWORD PROMPT -->
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal" style="max-width: 380px;">
+      <div class="modal-header">
+        <h3>Admin Verification</h3>
+        <button class="close-btn" onclick="closeModal('authModal')">&times;</button>
+      </div>
+      <form onsubmit="verifyAdminPassword(event)">
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label for="adminPassInput">Enter Admin Password</label>
+          <input type="password" id="adminPassInput" placeholder="Password" required />
+        </div>
+        <button type="submit" class="btn-primary" style="width: 100%;">Unlock Admin Access</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: EMPLOYEE MANAGEMENT & PASSWORD SETTINGS -->
+  <div class="modal-backdrop" id="employeeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Manage Employees & Admin</h3>
+        <button class="close-btn" onclick="closeModal('employeeModal')">&times;</button>
+      </div>
+
+      <form id="employeeForm" onsubmit="saveEmployee(event)">
+        <input type="hidden" id="editEmpId" />
+        <div class="form-grid" style="margin-bottom: 12px;">
+          <div class="form-group">
+            <label for="empNameInput">Employee Full Name</label>
+            <input type="text" id="empNameInput" placeholder="e.g., Juan Dela Cruz" required />
+          </div>
+          <div class="form-group">
+            <label for="empRoleInput">Position / Role (Optional)</label>
+            <input type="text" id="empRoleInput" placeholder="e.g., Technician" />
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="submit" class="btn-primary" id="saveEmpBtn">Add Employee</button>
+          <button type="button" class="btn-outline" id="cancelEditBtn" style="display: none;" onclick="resetEmployeeForm()">Cancel Edit</button>
+        </div>
+      </form>
+
+      <div class="emp-list" id="employeeListContainer"></div>
+
+      <div class="divider"></div>
+
+      <h4 style="font-size: 0.95rem; margin-bottom: 10px;">Change Admin Password</h4>
+      <form onsubmit="changeAdminPassword(event)" style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <input type="password" id="newAdminPass" placeholder="New password (min 4 chars)" minlength="4" required style="flex: 1; min-width: 180px;" />
+        <button type="submit" class="btn-outline">Update Password</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: MEND / INSERT ATTENDANCE LOG -->
+  <div class="modal-backdrop" id="mendModal">
+    <div class="modal" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 id="mendModalTitle">Mend Attendance Record</h3>
+        <button class="close-btn" onclick="closeModal('mendModal')">&times;</button>
+      </div>
+      <form onsubmit="saveMendedAttendance(event)">
+        <input type="hidden" id="mendLogId" />
+
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="mendEmpSelect">Employee</label>
+          <select id="mendEmpSelect" required></select>
+        </div>
+
+        <div class="form-grid" style="margin-bottom: 16px;">
+          <div class="form-group">
+            <label for="mendTimeIn">Time In (Date & Time)</label>
+            <input type="datetime-local" id="mendTimeIn" step="1" required />
+          </div>
+          <div class="form-group">
+            <label for="mendTimeOut">Time Out (Leave blank if Active)</label>
+            <input type="datetime-local" id="mendTimeOut" step="1" />
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-danger" id="deleteLogBtn" onclick="deleteAttendanceLog()">Delete Record</button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn-outline" onclick="clearMendTimeOut()">Set Still Active</button>
+            <button type="submit" class="btn-primary">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: SEARCH & MEND PAST ATTENDANCE LOGS -->
+  <div class="modal-backdrop" id="mendHistoryModal">
+    <div class="modal" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3>Search & Mend Past Attendance</h3>
+        <button class="close-btn" onclick="closeModal('mendHistoryModal')">&times;</button>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: flex-end; margin-bottom: 16px; flex-wrap: wrap;">
+        <div class="form-group" style="flex: 1; min-width: 180px;">
+          <label for="historySearchDate">Select Date</label>
+          <input type="date" id="historySearchDate" />
+        </div>
+        <button type="button" class="btn-primary" onclick="searchHistoryLogs()">Load Records</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Time In</th>
+              <th>Time Out</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="historyLogsBody">
+            <tr><td colspan="4" class="empty-state">Select a date and click Load Records.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: EXPORT EXCEL RANGE -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3>Export Attendance to Excel</h3>
+        <button class="close-btn" onclick="closeModal('exportModal')">&times;</button>
+      </div>
+      <form onsubmit="exportToExcel(event)">
+        <div class="form-grid" style="margin-bottom: 14px;">
+          <div class="form-group">
+            <label for="exportStartDate">Start Date</label>
+            <input type="date" id="exportStartDate" required />
+          </div>
+          <div class="form-group">
+            <label for="exportEndDate">End Date</label>
+            <input type="date" id="exportEndDate" required />
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="exportEmpFilter">Filter by Employee</label>
+          <select id="exportEmpFilter">
+            <option value="ALL">All Employees</option>
+          </select>
+        </div>
+        <button type="submit" class="btn-success" style="width: 100%;" id="exportSubmitBtn">
+          Download .XLSX Report
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // =========================================================
+    // HARDCODED SUPABASE CONFIGURATION
+    // =========================================================
+    const SUPABASE_URL = "https://qelwosqewfliuhggwaxd.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_LfQK5-m7b_3bUrwa9-Kyig_NM7EkxSt";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // Shift Windows:
+    // Morning:   07:30 Time In  -> 12:00 Time Out
+    // Afternoon: 13:00 Time In  -> 17:00 Time Out
+    // Late Time In / Time Out is allowed (no late alerts).
+    // Multiple Time In / Time Out logs per day are allowed (e.g. emergencies & returns).
+    const SHIFT_WINDOWS = {
+      morningStartMins: 7 * 60 + 30,   // 07:30
+      morningEndMins: 12 * 60 + 0,     // 12:00
+      middaySplitMins: 12 * 60 + 30,   // 12:30 (separates morning vs afternoon shifts)
+      afternoonStartMins: 13 * 60 + 0, // 13:00
+      afternoonEndMins: 17 * 60 + 0,   // 17:00
+      windowCloseGraceMins: 30         // Wait 30 mins after 12:00 / 17:00 before alerting missed punch
+    };
+
+    // State
+    let employees = [];
+    let todayLogs = [];
+    let historyLogsCache = [];
+    let adminPassword = "admin123";
+    let isAdminUnlocked = false;
+    let pendingAction = null;
+
+    // =========================================================
+    // INITIALIZATION & LIVE CLOCK
+    // =========================================================
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("liveClock").textContent = now.toLocaleString("en-US", {
+        weekday: "short",
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 3000);
+    }
+
+    async function initApp() {
+      const todayISO = new Date().toISOString().split("T")[0];
+      document.getElementById("exportStartDate").value = todayISO;
+      document.getElementById("exportEndDate").value = todayISO;
+      document.getElementById("historySearchDate").value = todayISO;
+
+      await Promise.all([
+        fetchAdminPassword(),
+        fetchEmployees(),
+        fetchTodayLogs()
+      ]);
+
+      setupRealtimeSync();
+      setInterval(renderMissedPunchAlerts, 60000);
+    }
+
+    // =========================================================
+    // SUPABASE DATA FETCHING & REALTIME MULTI-DEVICE SYNC
+    // =========================================================
+    async function fetchAdminPassword() {
+      const { data, error } = await db
+        .from("app_settings")
+        .select("value")
+        .eq("key", "admin_password")
+        .single();
+      if (!error && data) {
+        adminPassword = data.value;
+      }
+    }
+
+    async function fetchEmployees() {
+      const { data, error } = await db
+        .from("employees")
+        .select("*")
+        .order("name", { ascending: true });
+
+      if (error) {
+        console.error(error);
+        showToast("Error loading employees. Check Supabase credentials.");
+        return;
+      }
+      employees = data || [];
+      renderEmployeeDropdowns();
+      renderEmployeeModalList();
+      renderMissedPunchAlerts();
+    }
+
+    async function fetchTodayLogs() {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+
+      const { data, error } = await db
+        .from("attendance_logs")
+        .select("*")
+        .or(`time_out.is.null,time_in.gte.${startOfDay.toISOString()}`)
+        .order("time_in", { ascending: false });
+
+      if (error) {
+        console.error(error);
+        return;
+      }
+      todayLogs = data || [];
+      renderActiveShifts();
+      renderTodayLogs();
+      renderMissedPunchAlerts();
+    }
+
+    function setupRealtimeSync() {
+      const statusEl = document.getElementById("syncStatus");
+
+      db.channel("attendance-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => {
+          fetchEmployees();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "attendance_logs" }, () => {
+          fetchTodayLogs();
+          if (document.getElementById("mendHistoryModal").classList.contains("open")) {
+            searchHistoryLogs();
+          }
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, () => {
+          fetchAdminPassword();
+        })
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            statusEl.textContent = "● Live Sync";
+            statusEl.classList.remove("offline");
+          } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+            statusEl.textContent = "● Reconnecting...";
+            statusEl.classList.add("offline");
+          }
+        });
+    }
+
+    // =========================================================
+    // MISSED PUNCH ALERT ENGINE (07:30-12:00 & 13:00-17:00)
+    // =========================================================
+    function minutesFromMidnight(dateObj) {
+      return dateObj.getHours() * 60 + dateObj.getMinutes();
+    }
+
+    function getMissedPunchAlerts(logsForDay, referenceNow = new Date()) {
+      const alerts = [];
+      const todayKey = getLocalDateKey(referenceNow);
+      const nowMins = minutesFromMidnight(referenceNow);
+
+      const morningAlertAfterMins = SHIFT_WINDOWS.morningEndMins + SHIFT_WINDOWS.windowCloseGraceMins;     // 12:30
+      const afternoonAlertAfterMins = SHIFT_WINDOWS.afternoonEndMins + SHIFT_WINDOWS.windowCloseGraceMins; // 17:30
+
+      const dayLogs = logsForDay.filter((log) => getLocalDateKey(new Date(log.time_in)) === todayKey);
+
+      const byEmp = new Map();
+      for (const emp of employees) {
+        byEmp.set(emp.id, {
+          employeeId: emp.id,
+          employeeName: emp.name,
+          entries: []
+        });
+      }
+
+      for (const log of dayLogs) {
+        const key = log.employee_id || log.employee_name;
+        if (!byEmp.has(key)) {
+          byEmp.set(key, {
+            employeeId: log.employee_id,
+            employeeName: log.employee_name,
+            entries: []
+          });
+        }
+        byEmp.get(key).entries.push(log);
+      }
+
+      for (const emp of byEmp.values()) {
+        // Sort ascending by time_in; supports multiple emergency/return punches in the same day
+        const sorted = [...emp.entries].sort((a, b) => new Date(a.time_in) - new Date(b.time_in));
+
+        const morningLogs = sorted.filter(
+          (l) => minutesFromMidnight(new Date(l.time_in)) < SHIFT_WINDOWS.middaySplitMins
+        );
+        const afternoonLogs = sorted.filter(
+          (l) => minutesFromMidnight(new Date(l.time_in)) >= SHIFT_WINDOWS.middaySplitMins
+        );
+
+        const hasMorningTimeIn = morningLogs.length > 0;
+        const lastMorningLog = morningLogs[morningLogs.length - 1] || null;
+        const hasMorningTimeOut = morningLogs.some((l) => Boolean(l.time_out));
+
+        const hasAfternoonTimeIn = afternoonLogs.length > 0;
+        const lastAfternoonLog = afternoonLogs[afternoonLogs.length - 1] || null;
+        const hasAfternoonTimeOut = afternoonLogs.some((l) => Boolean(l.time_out));
+
+        // 1. Morning Time In (07:30) — alert only after morning period ends without a morning time-in
+        if (nowMins > morningAlertAfterMins && !hasMorningTimeIn) {
+          alerts.push({
+            employeeId: emp.employeeId,
+            employeeName: emp.employeeName,
+            message: "Missed Morning Time In (07:30)",
+            defaultHour: 7,
+            defaultMinute: 30,
+            existingLogId: null
+          });
+        }
+
+        // 2. Morning Time Out (12:00) — alert only after morning period ends if morning shift has no time-out
+        if (nowMins > morningAlertAfterMins && hasMorningTimeIn && !hasMorningTimeOut && lastMorningLog) {
+          alerts.push({
+            employeeId: emp.employeeId,
+            employeeName: emp.employeeName,
+            message: "Missed Morning Time Out (12:00)",
+            defaultHour: 12,
+            defaultMinute: 0,
+            existingLogId: lastMorningLog.id,
+            setTimeOut: true
+          });
+        }
+
+        // 3. Afternoon Time In (13:00) — alert only after afternoon period ends without an afternoon time-in
+        if (nowMins > afternoonAlertAfterMins && !hasAfternoonTimeIn) {
+          alerts.push({
+            employeeId: emp.employeeId,
+            employeeName: emp.employeeName,
+            message: "Missed Afternoon Time In (13:00)",
+            defaultHour: 13,
+            defaultMinute: 0,
+            existingLogId: null
+          });
+        }
+
+        // 4. Afternoon Time Out (17:00) — alert only after afternoon period ends if afternoon shift has no time-out
+        if (nowMins > afternoonAlertAfterMins && hasAfternoonTimeIn && !hasAfternoonTimeOut && lastAfternoonLog) {
+          alerts.push({
+            employeeId: emp.employeeId,
+            employeeName: emp.employeeName,
+            message: "Missed Afternoon Time Out (17:00)",
+            defaultHour: 17,
+            defaultMinute: 0,
+            existingLogId: lastAfternoonLog.id,
+            setTimeOut: true
+          });
+        }
+      }
+
+      return alerts;
+    }
+
+    function renderMissedPunchAlerts() {
+      const banner = document.getElementById("missedAlertBanner");
+      const listEl = document.getElementById("missedAlertList");
+      const countEl = document.getElementById("missedAlertCount");
+      if (!banner || !listEl || !countEl) return;
+
+      const alerts = getMissedPunchAlerts(todayLogs, new Date());
+      countEl.textContent = `${alerts.length} alert${alerts.length === 1 ? "" : "s"}`;
+
+      if (alerts.length === 0) {
+        banner.classList.remove("show");
+        listEl.innerHTML = "";
+        return;
+      }
+
+      banner.classList.add("show");
+      listEl.innerHTML = alerts
+        .map((a) => {
+          const payload = encodeURIComponent(JSON.stringify(a));
+          return `
+            <li class="alert-item">
+              <span><strong>${escapeHtml(a.employeeName)}</strong> — <strong>${escapeHtml(a.message)}</strong></span>
+              <button type="button" class="btn-warning btn-sm" onclick="requestAdminAction('mendAlert', '${payload}')">
+                Mend
+              </button>
+            </li>
+          `;
+        })
+        .join("");
+    }
+
+    // =========================================================
+    // RENDERING UI
+    // =========================================================
+    function renderEmployeeDropdowns() {
+      const mainSelect = document.getElementById("employeeSelect");
+      const exportSelect = document.getElementById("exportEmpFilter");
+      const mendSelect = document.getElementById("mendEmpSelect");
+      const currentMainVal = mainSelect.value;
+
+      mainSelect.innerHTML = `<option value="">-- Select Employee --</option>`;
+      exportSelect.innerHTML = `<option value="ALL">All Employees</option>`;
+      mendSelect.innerHTML = "";
+
+      employees.forEach((emp) => {
+        const label = emp.role ? `${emp.name} (${emp.role})` : emp.name;
+        mainSelect.innerHTML += `<option value="${emp.id}">${escapeHtml(label)}</option>`;
+        exportSelect.innerHTML += `<option value="${emp.id}">${escapeHtml(emp.name)}</option>`;
+        mendSelect.innerHTML += `<option value="${emp.id}">${escapeHtml(emp.name)}</option>`;
+      });
+
+      if (currentMainVal) mainSelect.value = currentMainVal;
+    }
+
+    function renderActiveShifts() {
+      const container = document.getElementById("activeShiftsContainer");
+      const active = todayLogs.filter((log) => !log.time_out);
+      document.getElementById("activeCount").textContent = `${active.length} active`;
+
+      if (active.length === 0) {
+        container.innerHTML = `<div class="empty-state">No employees currently timed in.</div>`;
+        return;
+      }
+
+      container.innerHTML = active
+        .map((log) => {
+          const inDate = new Date(log.time_in);
+          const timeStr = inDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          const dateStr = inDate.toLocaleDateString([], { month: "short", day: "numeric" });
+
+          return `
+            <div class="active-card">
+              <div>
+                <h4>${escapeHtml(log.employee_name)}</h4>
+                <div class="active-meta">
+                  <strong>Time In:</strong> ${dateStr} at ${timeStr}
+                </div>
+              </div>
+              <button class="btn-danger btn-sm" onclick="handleTimeOut('${log.id}')">
+                TIME OUT
+              </button>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderTodayLogs() {
+      const tbody = document.getElementById("todayLogsBody");
+
+      if (todayLogs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No attendance records logged today.</td></tr>`;
+        renderMissedPunchAlerts();
+        return;
+      }
+
+      tbody.innerHTML = todayLogs
+        .map((log) => {
+          const inObj = new Date(log.time_in);
+          const dateStr = inObj.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+          const inStr = inObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+          let outStr = `<span class="badge-active">Active</span>`;
+          let durationStr = "-";
+
+          if (log.time_out) {
+            const outObj = new Date(log.time_out);
+            outStr = outObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            durationStr = `<span class="badge-done">${formatDuration(inObj, outObj)}</span>`;
+          }
+
+          return `
+            <tr>
+              <td><strong>${escapeHtml(log.employee_name)}</strong></td>
+              <td>${dateStr}</td>
+              <td>${inStr}</td>
+              <td>${outStr}</td>
+              <td>${durationStr}</td>
+              <td>
+                <button class="btn-outline btn-sm" onclick="requestAdminAction('mendSingle', '${log.id}')">
+                  Mend
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      renderMissedPunchAlerts();
+    }
+
+    // =========================================================
+    // TIME IN & TIME OUT ACTIONS
+    // =========================================================
+    async function handleTimeIn(e) {
+      e.preventDefault();
+      const empId = document.getElementById("employeeSelect").value;
+
+      const emp = employees.find((item) => item.id === empId);
+      if (!emp) return showToast("Please select a valid employee.");
+
+      const btn = document.getElementById("timeInSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Recording...";
+
+      const nowISO = new Date().toISOString();
+
+      const { error } = await db.from("attendance_logs").insert([
+        {
+          employee_id: emp.id,
+          employee_name: emp.name,
+          job_name: "-",
+          nature_of_work: "-",
+          time_in: nowISO
+        }
+      ]);
+
+      btn.disabled = false;
+      btn.textContent = "TIME IN NOW";
+
+      if (error) {
+        console.error(error);
+        showToast("Failed to record Time In.");
+        return;
+      }
+
+      document.getElementById("employeeSelect").value = "";
+      showToast(`${emp.name} timed in!`);
+      fetchTodayLogs();
+    }
+
+    async function handleTimeOut(logId) {
+      const nowISO = new Date().toISOString();
+      const { error } = await db
+        .from("attendance_logs")
+        .update({ time_out: nowISO })
+        .eq("id", logId);
+
+      if (error) {
+        console.error(error);
+        showToast("Failed to record Time Out.");
+        return;
+      }
+
+      showToast("Time Out recorded!");
+      fetchTodayLogs();
+    }
+
+    // =========================================================
+    // ADMIN AUTH GATEKEEPER
+    // =========================================================
+    function requestAdminAction(type, payload = null) {
+      pendingAction = { type, payload };
+      if (isAdminUnlocked) {
+        executePendingAdminAction();
+      } else {
+        document.getElementById("adminPassInput").value = "";
+        document.getElementById("authModal").classList.add("open");
+        setTimeout(() => document.getElementById("adminPassInput").focus(), 100);
+      }
+    }
+
+    function verifyAdminPassword(e) {
+      e.preventDefault();
+      const entered = document.getElementById("adminPassInput").value;
+      if (entered === adminPassword) {
+        isAdminUnlocked = true;
+        closeModal("authModal");
+        executePendingAdminAction();
+      } else {
+        showToast("Incorrect password!");
+      }
+    }
+
+    function executePendingAdminAction() {
+      if (!pendingAction) return;
+      const { type, payload } = pendingAction;
+      pendingAction = null;
+
+      if (type === "employees") {
+        resetEmployeeForm();
+        renderEmployeeModalList();
+        document.getElementById("employeeModal").classList.add("open");
+      } else if (type === "mendSingle") {
+        openMendModal(payload);
+      } else if (type === "mendAlert") {
+        const alertInfo = JSON.parse(decodeURIComponent(payload));
+        openMendForAlert(alertInfo);
+      } else if (type === "mendHistory") {
+        document.getElementById("mendHistoryModal").classList.add("open");
+        searchHistoryLogs();
+      }
+    }
+
+    // =========================================================
+    // MEND / INSERT ATTENDANCE LOGIC
+    // =========================================================
+    function toLocalDatetimeInput(isoString) {
+      if (!isoString) return "";
+      const dt = new Date(isoString);
+      const offset = dt.getTimezoneOffset();
+      const local = new Date(dt.getTime() - offset * 60 * 1000);
+      return local.toISOString().slice(0, 19);
+    }
+
+    function buildTodaySlotLocalInput(hour, minute) {
+      const now = new Date();
+      const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0);
+      const offset = dt.getTimezoneOffset();
+      const local = new Date(dt.getTime() - offset * 60 * 1000);
+      return local.toISOString().slice(0, 19);
+    }
+
+    async function openMendForAlert(alertInfo) {
+      if (alertInfo.existingLogId) {
+        let log = todayLogs.find((item) => item.id === alertInfo.existingLogId) ||
+                  historyLogsCache.find((item) => item.id === alertInfo.existingLogId);
+
+        if (!log) {
+          const { data, error } = await db
+            .from("attendance_logs")
+            .select("*")
+            .eq("id", alertInfo.existingLogId)
+            .single();
+          if (!error && data) log = data;
+        }
+
+        if (log) {
+          document.getElementById("mendModalTitle").textContent = alertInfo.message;
+          document.getElementById("mendLogId").value = log.id;
+          document.getElementById("mendEmpSelect").value = log.employee_id;
+          document.getElementById("mendTimeIn").value = toLocalDatetimeInput(log.time_in);
+          document.getElementById("mendTimeOut").value = alertInfo.setTimeOut
+            ? buildTodaySlotLocalInput(alertInfo.defaultHour, alertInfo.defaultMinute)
+            : toLocalDatetimeInput(log.time_out);
+          document.getElementById("deleteLogBtn").style.display = "inline-block";
+          document.getElementById("mendModal").classList.add("open");
+          return;
+        }
+      }
+
+      document.getElementById("mendModalTitle").textContent = alertInfo.message;
+      document.getElementById("mendLogId").value = "";
+      document.getElementById("mendEmpSelect").value = alertInfo.employeeId || "";
+      document.getElementById("mendTimeIn").value = buildTodaySlotLocalInput(
+        alertInfo.defaultHour,
+        alertInfo.defaultMinute
+      );
+      document.getElementById("mendTimeOut").value = "";
+      document.getElementById("deleteLogBtn").style.display = "none";
+      document.getElementById("mendModal").classList.add("open");
+    }
+
+    async function openMendModal(logId) {
+      let log = todayLogs.find((item) => item.id === logId) || historyLogsCache.find((item) => item.id === logId);
+
+      if (!log) {
+        const { data, error } = await db
+          .from("attendance_logs")
+          .select("*")
+          .eq("id", logId)
+          .single();
+        if (error || !data) return showToast("Record not found.");
+        log = data;
+      }
+
+      document.getElementById("mendModalTitle").textContent = "Mend Attendance Record";
+      document.getElementById("mendLogId").value = log.id;
+      document.getElementById("mendEmpSelect").value = log.employee_id;
+      document.getElementById("mendTimeIn").value = toLocalDatetimeInput(log.time_in);
+      document.getElementById("mendTimeOut").value = toLocalDatetimeInput(log.time_out);
+      document.getElementById("deleteLogBtn").style.display = "inline-block";
+
+      document.getElementById("mendModal").classList.add("open");
+    }
+
+    function clearMendTimeOut() {
+      document.getElementById("mendTimeOut").value = "";
+    }
+
+    async function saveMendedAttendance(e) {
+      e.preventDefault();
+      const id = document.getElementById("mendLogId").value;
+      const empId = document.getElementById("mendEmpSelect").value;
+      const timeInVal = document.getElementById("mendTimeIn").value;
+      const timeOutVal = document.getElementById("mendTimeOut").value;
+
+      const emp = employees.find((item) => item.id === empId);
+      const timeInISO = new Date(timeInVal).toISOString();
+      const timeOutISO = timeOutVal ? new Date(timeOutVal).toISOString() : null;
+
+      if (timeOutISO && new Date(timeOutISO) < new Date(timeInISO)) {
+        return showToast("Time Out cannot be earlier than Time In.");
+      }
+
+      if (id) {
+        const updatePayload = {
+          employee_id: empId,
+          employee_name: emp ? emp.name : "Unknown",
+          time_in: timeInISO,
+          time_out: timeOutISO
+        };
+
+        const { error } = await db
+          .from("attendance_logs")
+          .update(updatePayload)
+          .eq("id", id);
+
+        if (error) {
+          console.error(error);
+          return showToast("Failed to update attendance record.");
+        }
+      } else {
+        const insertPayload = {
+          employee_id: empId,
+          employee_name: emp ? emp.name : "Unknown",
+          job_name: "-",
+          nature_of_work: "-",
+          time_in: timeInISO,
+          time_out: timeOutISO
+        };
+
+        const { error } = await db
+          .from("attendance_logs")
+          .insert([insertPayload]);
+
+        if (error) {
+          console.error(error);
+          return showToast("Failed to add attendance record.");
+        }
+      }
+
+      closeModal("mendModal");
+      showToast("Attendance record saved!");
+      fetchTodayLogs();
+      if (document.getElementById("mendHistoryModal").classList.contains("open")) {
+        searchHistoryLogs();
+      }
+    }
+
+    async function deleteAttendanceLog() {
+      const id = document.getElementById("mendLogId").value;
+      if (!id) return;
+      if (!confirm("Permanently delete this attendance entry?")) return;
+
+      const { error } = await db
+        .from("attendance_logs")
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+        console.error(error);
+        return showToast("Failed to delete record.");
+      }
+
+      closeModal("mendModal");
+      showToast("Attendance record deleted.");
+      fetchTodayLogs();
+      if (document.getElementById("mendHistoryModal").classList.contains("open")) {
+        searchHistoryLogs();
+      }
+    }
+
+    async function searchHistoryLogs() {
+      const dateVal = document.getElementById("historySearchDate").value;
+      if (!dateVal) return;
+
+      const startISO = new Date(`${dateVal}T00:00:00`).toISOString();
+      const endISO = new Date(`${dateVal}T23:59:59.999`).toISOString();
+
+      const tbody = document.getElementById("historyLogsBody");
+      tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Searching...</td></tr>`;
+
+      const { data, error } = await db
+        .from("attendance_logs")
+        .select("*")
+        .gte("time_in", startISO)
+        .lte("time_in", endISO)
+        .order("time_in", { ascending: true });
+
+      if (error) {
+        console.error(error);
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Error loading logs.</td></tr>`;
+        return;
+      }
+
+      historyLogsCache = data || [];
+
+      if (historyLogsCache.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">No logs found on ${dateVal}.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = historyLogsCache
+        .map((log) => {
+          const inStr = new Date(log.time_in).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          const outStr = log.time_out
+            ? new Date(log.time_out).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : `<span class="badge-active">Active</span>`;
+
+          return `
+            <tr>
+              <td><strong>${escapeHtml(log.employee_name)}</strong></td>
+              <td>${inStr}</td>
+              <td>${outStr}</td>
+              <td>
+                <button class="btn-warning btn-sm" onclick="openMendModal('${log.id}')">Mend</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    // =========================================================
+    // EMPLOYEE MODAL MANAGEMENT
+    // =========================================================
+    function renderEmployeeModalList() {
+      const container = document.getElementById("employeeListContainer");
+      if (employees.length === 0) {
+        container.innerHTML = `<div class="empty-state">No employees added yet.</div>`;
+        return;
+      }
+
+      container.innerHTML = employees
+        .map(
+          (emp) => `
+          <div class="emp-item">
+            <div>
+              <strong>${escapeHtml(emp.name)}</strong>
+              ${emp.role ? `<div style="font-size:0.8rem;color:var(--muted);">${escapeHtml(emp.role)}</div>` : ""}
+            </div>
+            <div class="emp-actions">
+              <button type="button" class="btn-outline btn-sm" onclick="editEmployee('${emp.id}')">Edit</button>
+              <button type="button" class="btn-danger btn-sm" onclick="deleteEmployee('${emp.id}', '${escapeHtml(emp.name)}')">Remove</button>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    async function saveEmployee(e) {
+      e.preventDefault();
+      const id = document.getElementById("editEmpId").value;
+      const name = document.getElementById("empNameInput").value.trim();
+      const role = document.getElementById("empRoleInput").value.trim();
+
+      if (!name) return;
+
+      if (id) {
+        const { error } = await db
+          .from("employees")
+          .update({ name, role })
+          .eq("id", id);
+
+        if (error) return showToast("Error updating employee.");
+        showToast("Employee updated!");
+      } else {
+        const { error } = await db
+          .from("employees")
+          .insert([{ name, role }]);
+
+        if (error) return showToast("Error adding employee.");
+        showToast("Employee added!");
+      }
+
+      resetEmployeeForm();
+      fetchEmployees();
+    }
+
+    function editEmployee(id) {
+      const emp = employees.find((item) => item.id === id);
+      if (!emp) return;
+      document.getElementById("editEmpId").value = emp.id;
+      document.getElementById("empNameInput").value = emp.name;
+      document.getElementById("empRoleInput").value = emp.role || "";
+      document.getElementById("saveEmpBtn").textContent = "Update Employee";
+      document.getElementById("cancelEditBtn").style.display = "inline-block";
+    }
+
+    function resetEmployeeForm() {
+      document.getElementById("editEmpId").value = "";
+      document.getElementById("empNameInput").value = "";
+      document.getElementById("empRoleInput").value = "";
+      document.getElementById("saveEmpBtn").textContent = "Add Employee";
+      document.getElementById("cancelEditBtn").style.display = "none";
+    }
+
+    async function deleteEmployee(id, name) {
+      if (!confirm(`Remove ${name} from the system?`)) return;
+      const { error } = await db.from("employees").delete().eq("id", id);
+      if (error) return showToast("Error removing employee.");
+      showToast(`${name} removed.`);
+      fetchEmployees();
+    }
+
+    async function changeAdminPassword(e) {
+      e.preventDefault();
+      const newPass = document.getElementById("newAdminPass").value.trim();
+      if (newPass.length < 4) return showToast("Password must be at least 4 characters.");
+
+      const { error } = await db
+        .from("app_settings")
+        .upsert({ key: "admin_password", value: newPass });
+
+      if (error) return showToast("Failed to update password.");
+
+      adminPassword = newPass;
+      document.getElementById("newAdminPass").value = "";
+      showToast("Admin password updated across all devices!");
+    }
+
+    // =========================================================
+    // EXCEL EXPORT GROUPED BY DATE & NAME WITH HOURS/MINUTES
+    // =========================================================
+    function openExportModal() {
+      document.getElementById("exportModal").classList.add("open");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function formatDuration(startObj, endObj) {
+      const diffMs = Math.max(0, endObj - startObj);
+      const totalMinutes = Math.floor(diffMs / 60000);
+      const hours = Math.floor(totalMinutes / 60);
+      const mins = totalMinutes % 60;
+      return `${hours} hrs ${mins} mins`;
+    }
+
+    function getLocalDateKey(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    async function exportToExcel(e) {
+      e.preventDefault();
+      const startDateVal = document.getElementById("exportStartDate").value;
+      const endDateVal = document.getElementById("exportEndDate").value;
+      const empFilter = document.getElementById("exportEmpFilter").value;
+
+      const startISO = new Date(`${startDateVal}T00:00:00`).toISOString();
+      const endISO = new Date(`${endDateVal}T23:59:59.999`).toISOString();
+
+      const btn = document.getElementById("exportSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Generating Excel...";
+
+      let query = db
+        .from("attendance_logs")
+        .select("*")
+        .gte("time_in", startISO)
+        .lte("time_in", endISO)
+        .order("time_in", { ascending: true });
+
+      if (empFilter !== "ALL") {
+        query = query.eq("employee_id", empFilter);
+      }
+
+      const { data, error } = await query;
+
+      btn.disabled = false;
+      btn.textContent = "Download .XLSX Report";
+
+      if (error) {
+        console.error(error);
+        return showToast("Error fetching logs for export.");
+      }
+
+      if (!data || data.length === 0) {
+        return showToast("No attendance logs found in that date range.");
+      }
+
+      // Group by Date + Employee Name
+      const groupedMap = new Map();
+
+      const detailedRows = data.map((row) => {
+        const inObj = new Date(row.time_in);
+        const outObj = row.time_out ? new Date(row.time_out) : null;
+        const dateKey = getLocalDateKey(inObj);
+        const displayDate = inObj.toLocaleDateString("en-US");
+        const groupKey = `${dateKey}__${row.employee_name}`;
+
+        let durationText = "Still Timed In";
+        let minsWorked = 0;
+
+        if (outObj) {
+          minsWorked = Math.max(0, Math.floor((outObj - inObj) / 60000));
+          const h = Math.floor(minsWorked / 60);
+          const m = minsWorked % 60;
+          durationText = `${h} hrs ${m} mins`;
+        }
+
+        if (!groupedMap.has(groupKey)) {
+          groupedMap.set(groupKey, {
+            sortDate: dateKey,
+            date: displayDate,
+            employeeName: row.employee_name,
+            totalMinutes: 0,
+            shiftCount: 0,
+            hasActiveShift: false
+          });
+        }
+
+        const grp = groupedMap.get(groupKey);
+        grp.totalMinutes += minsWorked;
+        grp.shiftCount += 1;
+        if (!outObj) grp.hasActiveShift = true;
+
+        return {
+          "Date": displayDate,
+          "Employee Name": row.employee_name,
+          "Time In": inObj.toLocaleTimeString("en-US"),
+          "Time Out": outObj ? outObj.toLocaleTimeString("en-US") : "Active",
+          "Duration": durationText
+        };
+      });
+
+      // Sort grouped rows by Date ascending, then Employee Name A-Z
+      const sortedGroups = Array.from(groupedMap.values()).sort((a, b) => {
+        if (a.sortDate !== b.sortDate) return a.sortDate.localeCompare(b.sortDate);
+        return a.employeeName.localeCompare(b.employeeName);
+      });
+
+      const groupedRows = sortedGroups.map((grp) => {
+        const h = Math.floor(grp.totalMinutes / 60);
+        const m = grp.totalMinutes % 60;
+        return {
+          "Date": grp.date,
+          "Employee Name": grp.employeeName,
+          "Total Hours & Minutes": `${h} hrs ${m} mins`,
+          "Total Shifts": grp.shiftCount,
+          "Status": grp.hasActiveShift ? "Has Active Shift" : "Completed"
+        };
+      });
+
+      const wb = XLSX.utils.book_new();
+      const wsGrouped = XLSX.utils.json_to_sheet(groupedRows);
+      const wsDetailed = XLSX.utils.json_to_sheet(detailedRows);
+
+      XLSX.utils.book_append_sheet(wb, wsGrouped, "Grouped by Date & Name");
+      XLSX.utils.book_append_sheet(wb, wsDetailed, "Detailed Logs");
+
+      XLSX.writeFile(wb, `Attendance_Grouped_${startDateVal}_to_${endDateVal}.xlsx`);
+      closeModal("exportModal");
+      showToast("Grouped Excel file downloaded!");
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
